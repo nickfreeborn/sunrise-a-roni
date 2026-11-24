@@ -1,140 +1,223 @@
-# ESP32 Sunrise Alarm Clock
+# Sunrise Alarm Clock
 
-**Version:** 0.1.0  
-**Platform:** ESP32  
-**Framework:** Arduino  
-**Language:** C++
+A DIY sunrise alarm clock built using an Arduino-compatible microcontroller, an RTC module, and an addressable LED strip.
 
-## Overview
+The project gradually illuminates an LED strip before a scheduled alarm, simulating a natural sunrise. At the configured alarm time, an audible alarm activates until dismissed by the user.
 
-A simple DIY sunrise alarm clock built using an ESP32 microcontroller.
+The project currently supports two hardware platforms:
 
-The system gradually increases the brightness and colour temperature of an LED strip before a scheduled alarm time, simulating a natural sunrise.
+- ESP32
+- Arduino UNO R4 WiFi
 
-At the scheduled alarm time, a buzzer activates until the user dismisses it using a physical button.
+Both implementations share the same core functionality but have platform-specific firmware and hardware configurations.
 
 ## Features
 
 - Real-time clock using DS3231 RTC.
-- Programmable alarm time (currently configured in firmware).
-- Gradual LED brightness increase before the alarm.
-- Warm sunrise colour transitions.
+- Gradual sunrise simulation.
+- Warm red-to-orange-to-white LED transitions.
+- Configurable sunrise duration.
+- Scheduled daily alarm.
 - Audible alarm using an active buzzer.
 - Physical button for alarm dismissal.
-- Daily repeating alarm.
-- Non-blocking main loop.
+- Wi-Fi connectivity (platform dependent).
+- NTP time synchronization.
+- RTC fallback when Wi-Fi is unavailable.
+
+## Hardware Platforms
+
+| Feature | ESP32 | Arduino UNO R4 WiFi |
+|---|---|---|
+| Microcontroller | ESP32 | Renesas RA4M1 |
+| Wi-Fi | Built-in | Built-in |
+| Bluetooth | BLE / Classic depending on module | BLE |
+| Logic voltage | 3.3V | 5V |
+| RTC | DS3231 | DS3231 |
+| LED strip | WS2812B | WS2812B |
+| Alarm buzzer | Active buzzer | Active buzzer |
+| Dismiss button | Supported | Supported |
+| NTP synchronization | Supported in future/current implementation dependent | Supported |
+
+## Repository Structure
+
+```text
+SunriseAlarm/
+│
+├── README.md
+│
+├── firmware/
+│   ├── esp32/
+│   │   └── SunriseAlarm.ino
+│   │
+│   └── uno-r4-wifi/
+│       └── SunriseAlarm.ino
+│
+├── docs/
+│   ├── wiring.md
+│   └── development-roadmap.md
+│
+└── LICENSE
+```
 
 ## Hardware Requirements
 
+The following components are used in both implementations:
+
 | Component | Quantity |
 |---|---:|
-| ESP32 DevKit | 1 |
+| ESP32 or Arduino UNO R4 WiFi | 1 |
 | DS3231 RTC module | 1 |
 | WS2812B LED strip | 1 |
 | Active buzzer | 1 |
 | Momentary push button | 1 |
-| External 5V power supply | 1 |
-| Connecting wires | As needed |
+| External regulated 5V supply | 1 |
+| Connecting wires | As required |
 
 ## Wiring
 
+### ESP32
+
 | Component | ESP32 GPIO |
-|---|---|
+|---|---:|
 | DS3231 SDA | GPIO 21 |
 | DS3231 SCL | GPIO 22 |
 | WS2812B DIN | GPIO 5 |
-| Buzzer signal | GPIO 18 |
-| Button | GPIO 19 |
+| Buzzer | GPIO 18 |
+| Dismiss button | GPIO 19 |
 
-The button should connect between GPIO 19 and GND.
+### Arduino UNO R4 WiFi
 
-**Power considerations:**
+| Component | Arduino pin |
+|---|---|
+| DS3231 SDA | SDA |
+| DS3231 SCL | SCL |
+| WS2812B DIN | D5 |
+| Buzzer | D6 |
+| Dismiss button | D7 |
+
+The push button connects between its assigned GPIO and GND.
+
+### Power considerations
+
 - Power the LED strip using an appropriately rated external 5V supply.
-- Connect the ESP32 and LED power supply grounds together.
-- Consider a 3.3V-to-5V logic level shifter for the WS2812B data signal.
-- Do not power a large LED strip directly from the ESP32.
+- Connect the external supply ground to the microcontroller ground.
+- Use a suitable logic level shifter for the ESP32 LED data signal.
+- Consider a level shifter for the UNO R4 if required by the LED strip.
+- Use a transistor driver if the buzzer exceeds the GPIO current rating.
+- Never power a large LED strip directly from the microcontroller.
 
 ## Software Requirements
 
-Install the following libraries using Arduino IDE Library Manager:
+### ESP32
 
-1. RTClib by Adafruit
-2. Adafruit NeoPixel by Adafruit
+Install:
+- ESP32 board package.
+- RTClib by Adafruit.
+- Adafruit NeoPixel by Adafruit.
+
+### Arduino UNO R4 WiFi
+
+Install:
+- Arduino UNO R4 board package.
+- RTClib by Adafruit.
+- Adafruit NeoPixel by Adafruit.
+- WiFiS3 by Arduino.
+
+WiFiS3 is normally included with the UNO R4 board package.
+
+## Firmware
+
+Each hardware platform has its own firmware implementation.
+
+### ESP32
+
+Location:
+
+`firmware/esp32/SunriseAlarm.ino`
+
+Upload using Arduino IDE with the appropriate ESP32 board selected.
+
+### Arduino UNO R4 WiFi
+
+Location:
+
+`firmware/uno-r4-wifi/SunriseAlarm.ino`
+
+Upload using Arduino IDE with Arduino UNO R4 WiFi selected.
+
+Do not upload one platform's firmware to the other platform without adapting its hardware configuration and libraries.
 
 ## Configuration
 
-The main configuration parameters are located at the beginning of `SunriseAlarm.ino`.
+The alarm and sunrise parameters are configured within each platform's firmware.
+
+Typical settings include:
 
 ```cpp
-#define LED_PIN       5
-#define BUZZER_PIN    18
-#define BUTTON_PIN    19
-
-#define LED_COUNT     30
-#define LED_BRIGHTNESS 255
-
+#define LED_COUNT 30
 #define SUNRISE_DURATION_MIN 30
 
-#define ALARM_HOUR    7
-#define ALARM_MINUTE  0
+#define ALARM_HOUR 7
+#define ALARM_MINUTE 0
 ```
 
-Change these values to suit the hardware and desired alarm schedule.
+Wi-Fi credentials and timezone configuration are platform-specific.
 
-## Operating Sequence
+Avoid committing personal Wi-Fi credentials to a public repository.
 
-1. The RTC continuously tracks the current time.
-2. Thirty minutes before the alarm, the sunrise simulation begins.
-3. LED brightness gradually increases.
-4. LED colour transitions from dark red to orange and warm white.
-5. At the scheduled alarm time, the buzzer activates.
-6. Pressing the button dismisses the alarm.
-7. The system resets its dismissal state on the following day.
+## How It Works
 
-## Getting Started
+1. The microcontroller initializes the RTC, LEDs, buzzer and button.
+2. The RTC maintains the current time.
+3. If configured, Wi-Fi connects and synchronizes the clock through NTP.
+4. The sunrise simulation starts before the configured alarm time.
+5. LED brightness gradually increases.
+6. LED colour transitions from dark red to orange and warm white.
+7. At the scheduled alarm time, the buzzer activates.
+8. The user presses the dismissal button to stop the alarm and turn off the LEDs.
 
-1. Connect the hardware according to the wiring table.
-2. Install the required Arduino libraries.
-3. Open `SunriseAlarm.ino` in Arduino IDE.
-4. Select the appropriate ESP32 board.
-5. Select the correct USB port.
-6. Upload the firmware.
-7. Open Serial Monitor at 115200 baud.
-8. Verify that the RTC is detected and the clock displays the correct time using your own RTC test if necessary.
-
-**Important:** If the RTC has lost power, the firmware sets its time to the compilation timestamp. Otherwise, it retains its existing time. Set the RTC to the correct local time before normal operation.
+If Wi-Fi is unavailable, the RTC continues to provide timekeeping.
 
 ## Current Limitations
 
-This is an initial firmware prototype.
+This project is currently an early prototype.
 
-The following features are not yet implemented:
+- Alarm configuration is hardcoded.
+- Dismissal state is not yet persistent across power cycles.
+- Snooze functionality is not implemented.
+- No display interface is currently implemented.
+- Automatic daylight saving adjustment is not yet implemented.
+- Sunrise colour and brightness curves are still being refined.
+- Platform implementations may not have identical feature parity.
 
-- OLED display.
-- User-adjustable alarm time.
-- Snooze functionality.
-- Multiple alarms.
-- Persistent alarm configuration.
-- Wi-Fi time synchronization.
-- Automatic brightness calibration.
-- More realistic sunrise colour and brightness curves.
+## Development Roadmap
 
-The current alarm configuration is hardcoded and the alarm dismissal state is held in RAM.
-
-## Future Development
-
-Potential future improvements:
-
-| Feature | Description |
+| Version | Planned functionality |
 |---|---|
-| OLED interface | Display time, alarm and system status |
-| Rotary encoder | Adjust alarm time and settings |
-| Snooze | Temporarily postpone the alarm |
-| NVS storage | Save settings across reboots |
-| NTP synchronization | Synchronize time over Wi-Fi |
-| Light sensor | Adapt brightness to ambient lighting |
-| Enclosure | Build a finished physical alarm clock |
+| 0.1.0 | Initial ESP32 implementation |
+| 0.2.0 | Arduino UNO R4 WiFi implementation |
+| 0.3.0 | OLED display and rotary encoder |
+| 0.4.0 | Snooze and multiple alarms |
+| 0.5.0 | Persistent settings |
+| 0.6.0 | Automatic timezone and daylight saving support |
+| 0.7.0 | Web-based alarm configuration |
+| 1.0.0 | Finished hardware enclosure and polished firmware |
+
+## Future Architecture
+
+As the project grows, the firmware may be refactored into shared application modules and platform-specific hardware interfaces.
+
+Potential modules:
+
+- `AlarmManager`
+- `SunriseController`
+- `ClockManager`
+- `DisplayManager`
+- `WiFiManager`
+- `SettingsManager`
+
+The aim is to maintain consistent behaviour across both hardware platforms while allowing each implementation to use its own hardware-specific libraries.
 
 ## License
 
-Personal DIY project. Modify and extend the firmware as needed.
+Personal DIY project. Modify and extend as required.
