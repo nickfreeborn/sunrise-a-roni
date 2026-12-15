@@ -1,9 +1,9 @@
-
+#include <Arduino.h>
 #include <Wire.h>
 #include <RTClib.h>
 #include <Adafruit_NeoPixel.h>
-#include <WiFiS3.h>
 #include <WiFiUdp.h>
+#include <WiFiS3.h>
 
 // ==========================================
 // 1. USER CONFIGURATION
@@ -77,99 +77,7 @@ bool stableButtonState = HIGH;
 
 unsigned long lastDebounceTime = 0;
 
-// ==========================================
-// 4. SETUP
-// ==========================================
 
-void setup() {
-
-  Serial.begin(115200);
-
-  pinMode(BUZZER_PIN, OUTPUT);
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
-
-  digitalWrite(BUZZER_PIN, LOW);
-
-  // Initialize LEDs
-  strip.begin();
-  strip.setBrightness(LED_BRIGHTNESS);
-  strip.clear();
-  strip.show();
-
-  // Initialize I2C
-  Wire.begin();
-
-  // Initialize RTC
-  if (!rtc.begin()) {
-
-    Serial.println("ERROR: DS3231 not detected!");
-
-    while (true) {
-      delay(1000);
-    }
-
-  }
-
-  if (rtc.lostPower()) {
-
-    Serial.println("RTC lost power. Setting compile time.");
-
-    rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
-
-  }
-
-  Serial.println("RTC initialized.");
-
-  // Connect to Wi-Fi
-  connectWiFi();
-
-  // Attempt initial NTP synchronization
-  if (WiFi.status() == WL_CONNECTED) {
-    syncTimeFromNTP();
-  }
-
-  Serial.println("Sunrise Alarm Ready!");
-
-}
-
-// ==========================================
-// 5. MAIN LOOP
-// ==========================================
-
-void loop() {
-
-  DateTime now = rtc.now();
-
-  checkButton();
-
-  checkAlarm(now);
-
-  updateSunrise(now);
-
-  // Periodic Wi-Fi time synchronization
-  if (millis() - lastNtpSync >= NTP_SYNC_INTERVAL) {
-
-    if (WiFi.status() == WL_CONNECTED) {
-      syncTimeFromNTP();
-    }
-
-    lastNtpSync = millis();
-
-  }
-
-}
-
-// ==========================================
-// 6. DATE HELPER
-// ==========================================
-
-int getDateKey(DateTime now) {
-
-  return now.year() * 10000
-       + now.month() * 100
-       + now.day();
-
-}
 
 // ==========================================
 // 7. WIFI CONNECTION
@@ -292,6 +200,73 @@ bool syncTimeFromNTP() {
 }
 
 // ==========================================
+// 4. SETUP
+// ==========================================
+
+void setup() {
+
+  Serial.begin(115200);
+
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+
+  digitalWrite(BUZZER_PIN, LOW);
+
+  // Initialize LEDs
+  strip.begin();
+  strip.setBrightness(LED_BRIGHTNESS);
+  strip.clear();
+  strip.show();
+
+  // Initialize I2C
+  Wire.begin();
+
+  // Initialize RTC
+  if (!rtc.begin()) {
+
+    Serial.println("ERROR: DS3231 not detected!");
+
+    while (true) {
+      delay(1000);
+    }
+
+  }
+
+  if (rtc.lostPower()) {
+
+    Serial.println("RTC lost power. Setting compile time.");
+
+    rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
+
+  }
+
+  Serial.println("RTC initialized.");
+
+  // Connect to Wi-Fi
+  connectWiFi();
+
+  // Attempt initial NTP synchronization
+  if (WiFi.status() == WL_CONNECTED) {
+    syncTimeFromNTP();
+  }
+
+  Serial.println("Sunrise Alarm Ready!");
+
+}
+
+// ==========================================
+// 6. DATE HELPER
+// ==========================================
+
+int getDateKey(DateTime now) {
+
+  return now.year() * 10000
+       + now.month() * 100
+       + now.day();
+
+}
+
+// ==========================================
 // 9. ALARM LOGIC
 // ==========================================
 
@@ -335,6 +310,47 @@ void checkAlarm(DateTime now) {
     BUZZER_PIN,
     alarmActive ? HIGH : LOW
   );
+
+}
+
+// ==========================================
+// 11. LED COLOR GENERATION
+// ==========================================
+
+void setSunriseColor(float progress) {
+
+  progress = constrain(progress, 0.0, 1.0);
+
+  // Smooth brightness curve
+  float brightness = progress * progress;
+
+  // Dark red -> Orange -> Warm white
+  float red = 255.0;
+  float green = 30.0 + (150.0 * progress);
+  float blue = 5.0 + (95.0 * progress);
+
+  uint8_t finalRed =
+    (uint8_t)(red * brightness);
+
+  uint8_t finalGreen =
+    (uint8_t)(green * brightness);
+
+  uint8_t finalBlue =
+    (uint8_t)(blue * brightness);
+
+  uint32_t color = strip.Color(
+    finalRed,
+    finalGreen,
+    finalBlue
+  );
+
+  for (int i = 0; i < LED_COUNT; i++) {
+
+    strip.setPixelColor(i, color);
+
+  }
+
+  strip.show();
 
 }
 
@@ -392,43 +408,23 @@ void updateSunrise(DateTime now) {
 }
 
 // ==========================================
-// 11. LED COLOR GENERATION
+// 13. DISMISS ALARM
 // ==========================================
 
-void setSunriseColor(float progress) {
+void dismissAlarm() {
 
-  progress = constrain(progress, 0.0, 1.0);
+  DateTime now = rtc.now();
 
-  // Smooth brightness curve
-  float brightness = progress * progress;
+  dismissedDay = getDateKey(now);
 
-  // Dark red -> Orange -> Warm white
-  float red = 255.0;
-  float green = 30.0 + (150.0 * progress);
-  float blue = 5.0 + (95.0 * progress);
+  alarmActive = false;
 
-  uint8_t finalRed =
-    (uint8_t)(red * brightness);
+  digitalWrite(BUZZER_PIN, LOW);
 
-  uint8_t finalGreen =
-    (uint8_t)(green * brightness);
-
-  uint8_t finalBlue =
-    (uint8_t)(blue * brightness);
-
-  uint32_t color = strip.Color(
-    finalRed,
-    finalGreen,
-    finalBlue
-  );
-
-  for (int i = 0; i < LED_COUNT; i++) {
-
-    strip.setPixelColor(i, color);
-
-  }
-
+  strip.clear();
   strip.show();
+
+  Serial.println("Alarm dismissed.");
 
 }
 
@@ -467,22 +463,28 @@ void checkButton() {
 }
 
 // ==========================================
-// 13. DISMISS ALARM
+// 5. MAIN LOOP
 // ==========================================
 
-void dismissAlarm() {
+void loop() {
 
   DateTime now = rtc.now();
 
-  dismissedDay = getDateKey(now);
+  checkButton();
 
-  alarmActive = false;
+  checkAlarm(now);
 
-  digitalWrite(BUZZER_PIN, LOW);
+  updateSunrise(now);
 
-  strip.clear();
-  strip.show();
+  // Periodic Wi-Fi time synchronization
+  if (millis() - lastNtpSync >= NTP_SYNC_INTERVAL) {
 
-  Serial.println("Alarm dismissed.");
+    if (WiFi.status() == WL_CONNECTED) {
+      syncTimeFromNTP();
+    }
+
+    lastNtpSync = millis();
+
+  }
 
 }

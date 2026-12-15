@@ -1,4 +1,4 @@
-
+#include <Arduino.h>
 #include <Wire.h>
 #include <RTClib.h>
 #include <Adafruit_NeoPixel.h>
@@ -101,22 +101,6 @@ void setup() {
 }
 
 // ==========================================
-// MAIN LOOP
-// ==========================================
-
-void loop() {
-
-  DateTime now = rtc.now();
-
-  checkButton();
-
-  checkAlarm(now);
-
-  updateSunrise(now);
-
-}
-
-// ==========================================
 // DATE HELPER
 // ==========================================
 
@@ -125,6 +109,65 @@ int getDateKey(DateTime now) {
   return now.year() * 10000
        + now.month() * 100
        + now.day();
+
+}
+
+// ==========================================
+// DISMISS ALARM
+// ==========================================
+
+void dismissAlarm() {
+
+  DateTime now = rtc.now();
+
+  dismissedDay = getDateKey(now);
+
+  alarmActive = false;
+
+  digitalWrite(BUZZER_PIN, LOW);
+
+  strip.clear();
+  strip.show();
+
+  Serial.println("Alarm dismissed.");
+
+}
+
+
+// ==========================================
+// BUTTON HANDLING
+// ==========================================
+
+void checkButton() {
+
+  bool reading = digitalRead(BUTTON_PIN);
+
+  // Detect changes in raw button state
+  if (reading != lastButtonReading) {
+
+    lastDebounceTime = millis();
+
+  }
+
+  // Accept state after debounce period
+  if ((millis() - lastDebounceTime) > BUTTON_DEBOUNCE_MS) {
+
+    if (reading != stableButtonState) {
+
+      stableButtonState = reading;
+
+      // Detect button press
+      if (stableButtonState == LOW && alarmActive) {
+
+        dismissAlarm();
+
+      }
+
+    }
+
+  }
+
+  lastButtonReading = reading;
 
 }
 
@@ -163,6 +206,51 @@ void checkAlarm(DateTime now) {
     BUZZER_PIN,
     alarmActive ? HIGH : LOW
   );
+
+}
+
+// ==========================================
+// SUNRISE COLOUR GENERATION
+// ==========================================
+
+void setSunriseColor(float progress) {
+
+  progress = constrain(progress, 0.0, 1.0);
+
+  // Colour interpolation
+  // Dark red -> Orange -> Warm white
+
+  float red = 255.0;
+
+  float green = 30.0 + (150.0 * progress);
+
+  float blue = 5.0 + (95.0 * progress);
+
+  // Gradual brightness curve
+  float brightness = progress * progress;
+
+  uint8_t finalRed =
+    (uint8_t)(red * brightness);
+
+  uint8_t finalGreen =
+    (uint8_t)(green * brightness);
+
+  uint8_t finalBlue =
+    (uint8_t)(blue * brightness);
+
+  uint32_t color = strip.Color(
+    finalRed,
+    finalGreen,
+    finalBlue
+  );
+
+  for (int i = 0; i < LED_COUNT; i++) {
+
+    strip.setPixelColor(i, color);
+
+  }
+
+  strip.show();
 
 }
 
@@ -225,106 +313,18 @@ void updateSunrise(DateTime now) {
   setSunriseColor(progress);
 
 }
-
 // ==========================================
-// SUNRISE COLOUR GENERATION
-// ==========================================
-
-void setSunriseColor(float progress) {
-
-  progress = constrain(progress, 0.0, 1.0);
-
-  // Colour interpolation
-  // Dark red -> Orange -> Warm white
-
-  float red = 255.0;
-
-  float green = 30.0 + (150.0 * progress);
-
-  float blue = 5.0 + (95.0 * progress);
-
-  // Gradual brightness curve
-  float brightness = progress * progress;
-
-  uint8_t finalRed =
-    (uint8_t)(red * brightness);
-
-  uint8_t finalGreen =
-    (uint8_t)(green * brightness);
-
-  uint8_t finalBlue =
-    (uint8_t)(blue * brightness);
-
-  uint32_t color = strip.Color(
-    finalRed,
-    finalGreen,
-    finalBlue
-  );
-
-  for (int i = 0; i < LED_COUNT; i++) {
-
-    strip.setPixelColor(i, color);
-
-  }
-
-  strip.show();
-
-}
-
-// ==========================================
-// BUTTON HANDLING
+// MAIN LOOP
 // ==========================================
 
-void checkButton() {
-
-  bool reading = digitalRead(BUTTON_PIN);
-
-  // Detect changes in raw button state
-  if (reading != lastButtonReading) {
-
-    lastDebounceTime = millis();
-
-  }
-
-  // Accept state after debounce period
-  if ((millis() - lastDebounceTime) > BUTTON_DEBOUNCE_MS) {
-
-    if (reading != stableButtonState) {
-
-      stableButtonState = reading;
-
-      // Detect button press
-      if (stableButtonState == LOW && alarmActive) {
-
-        dismissAlarm();
-
-      }
-
-    }
-
-  }
-
-  lastButtonReading = reading;
-
-}
-
-// ==========================================
-// DISMISS ALARM
-// ==========================================
-
-void dismissAlarm() {
+void loop() {
 
   DateTime now = rtc.now();
 
-  dismissedDay = getDateKey(now);
+  checkButton();
 
-  alarmActive = false;
+  checkAlarm(now);
 
-  digitalWrite(BUZZER_PIN, LOW);
-
-  strip.clear();
-  strip.show();
-
-  Serial.println("Alarm dismissed.");
+  updateSunrise(now);
 
 }
